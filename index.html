@@ -22,8 +22,12 @@
 <meta name="theme-color" content="#0a53a8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600&display=swap" rel="stylesheet">
-<!-- Events page v3.2.1 (Nov 26, 2026): Ministry can host; guest question starts unticked.
-     v3.2 (Nov 26, 2026): edit events, live preview, Congregation / Core form names. Needs the Events script v3.2. -->
+<!-- Events page v3.3 (Dec 24, 2026). Needs the Events script v3.3.
+     v3.3: "Curated" with a Minimum Nexus (replaces "Core only"); safe check-in with two phones
+     (Check in never un-checks; "Not here" and "not paid" take a second tap; Undo reverses only that tap);
+     one "Sign PMA today" button that asks how they paid; PMA payment locks once recorded;
+     a Refresh button, updates every 15 seconds, and the part being checked in shown big.
+     v3.2.1: Ministry can host. v3.2: edit events, live preview, Congregation / Core form names. -->
 <style>
   :root { --ink:#1b2333; --quiet:#5f6368; --line:#e3e6ea; --bg:#ffffff; --soft:#f4f6f9;
           --c:#0a53a8; --cfg:#ffffff; --rose:#f8d7dc; --roseInk:#8a1c2c; --ok:#11734b; --gold:#E69B36; }
@@ -67,6 +71,9 @@
   .tog small { color:var(--quiet); font-size:13px; }
   .tog.off { color:#a3a8b0; cursor:not-allowed; }   /* greyed out: the other box is ticked */
   .togs { display:flex; flex-wrap:wrap; column-gap:18px; }
+  .minrow { display:flex; align-items:center; gap:10px; margin:2px 0 6px 32px; }
+  .minrow label { font-size:14px; font-weight:600; white-space:nowrap; }
+  .minrow select { width:auto; min-width:120px; }
   .qrow { border-top:1px solid var(--line); padding-top:2px; }
   .qrow:first-of-type { border-top:0; }
   .qrow .sub { padding-left:32px; margin-top:-8px; }
@@ -97,10 +104,15 @@
   .stat b { display:block; font-size:20px; } .stat span { font-size:12px; color:var(--quiet); }
   .stat.rose { background:var(--rose); border-color:#efb7c0; }
   .sticky { position:sticky; top:0; z-index:3; background:var(--soft); padding:8px 0; }
-  .now { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
-  .now label { font-size:13px; font-weight:600; color:var(--quiet); white-space:nowrap; }
-  .now select { font-weight:600; border-color:var(--c); border-width:2px; }
-  .partinfo { font-size:13px; color:var(--quiet); margin:-2px 2px 8px; }
+  /* The part being checked in: big, so two phones never check in to different parts by mistake */
+  .now { background:var(--c); color:var(--cfg); border-radius:14px; padding:10px 12px; margin-bottom:8px; }
+  .now label { display:block; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; opacity:.9; margin-bottom:4px; }
+  .now select { font-size:19px; font-weight:700; border:0; color:var(--ink); background:#fff; }
+  .now .partinfo { font-size:13px; margin-top:6px; opacity:.95; }
+  .notToday { background:#fff3cd; color:#7a5300; border:1px solid var(--gold); border-radius:10px; padding:8px 10px; font-size:14px; font-weight:600; margin-bottom:8px; }
+  .fresh { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .fresh span { flex:1; font-size:13px; color:var(--quiet); }
+  .fresh span.stale { color:#b10202; font-weight:600; }
   .chips { display:flex; gap:6px; overflow-x:auto; padding-top:8px; scrollbar-width:none; }
   .chips::-webkit-scrollbar { display:none; }
   .chip { flex:none; border:1px solid #c9ced6; background:#fff; border-radius:999px; padding:6px 12px; font-size:14px; cursor:pointer; min-height:36px; }
@@ -126,11 +138,18 @@
   .ck { flex:none; border:2px solid var(--ok); background:#fff; color:var(--ok); border-radius:12px; padding:10px 12px;
         font-weight:700; font-size:15px; cursor:pointer; min-width:104px; min-height:44px; }
   .ck.on { background:var(--ok); color:#fff; }
-  .acts { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
-  .acts button, .acts select { border:1px solid #c9ced6; background:#fff; border-radius:10px; padding:8px 10px; font-size:14px; cursor:pointer; min-height:44px; }
-  .acts select { width:auto; flex:1; min-width:150px; }
+  .ck.arm, .acts button.arm { background:#fff; color:#b10202; border-color:#b10202; }
+  .acts { display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; align-items:center; }
+  .acts button { border:1px solid #c9ced6; background:#fff; border-radius:10px; padding:8px 10px; font-size:14px; cursor:pointer; min-height:44px; }
   .acts button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
   .acts button.pma { border-color:var(--roseInk); color:var(--roseInk); font-weight:600; }
+  .acts .done { font-size:14px; color:var(--ok); font-weight:600; }
+  /* "How did they pay?" after tapping Sign PMA today */
+  .ask { width:100%; border:2px solid var(--roseInk); border-radius:12px; padding:10px; background:#fff; }
+  .ask b { display:block; font-size:15px; margin-bottom:8px; }
+  .ask .opts { display:flex; gap:8px; flex-wrap:wrap; }
+  .ask .opts button { flex:1 1 30%; font-weight:600; }
+  .ask .opts button.cancel { flex:1 1 100%; font-weight:500; color:var(--quiet); }
 
   /* toast */
   .toast { position:fixed; left:12px; right:12px; bottom:calc(14px + env(safe-area-inset-bottom)); max-width:616px; margin:0 auto;
@@ -154,7 +173,7 @@
   <h1 id="title">Events</h1>
   <div class="sub" id="sub"></div>
 </header>
-<main id="app"><div class="center">Loading…</div></main>
+<main id="app"><div class="center">Loading…<noscript><br>This page needs JavaScript turned on.</noscript></div></main>
 <div class="toast" id="toast" role="status"><span id="toastMsg"></span><button type="button" id="undoBtn">Undo</button></div>
 
 <script>
@@ -166,6 +185,9 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx6TvY8Xz3VGif1NBYBW
 const CIRCLES = { 'Anchor':'#0a53a8', 'Academy':'#3d3d3d', 'Ministry':'#5a3286' };
 const PMA_PAY = ['Cash', 'Check', 'Precious metal'];
 const UNDO_MS = 6000;
+const POLL_MS = 15000;        // how often the roster updates itself
+const ARM_MS = 4000;          // how long "Tap again…" waits for the second tap
+const NEXUS_MIN = 5, NEXUS_MAX = 9;   // curated parts: Minimum Nexus choices (4 = PMA signed)
 // The ready-made questions (the script holds the exact wording the form shows)
 const QBANK = [
   ['with', 'Are you bringing a guest?', 'They give the guest\'s name. The guest still RSVPs for themselves.'],
@@ -212,6 +234,8 @@ function range(a, b) {
 }
 // A price that means money changes hands (not blank, "free" or "$0")
 function priced(s) { s = String(s || '').trim(); return !!s && !/^(free|0|\$?0(\.00)?)$/i.test(s); }
+// "Curated · Nexus 6+" (events made before v3.3 say "Core only")
+function curatedText(p) { return p.core ? (p.min ? 'Curated · Nexus ' + p.min + '+' : 'Core only') : ''; }
 function copyText(btn, text) {
   const label = btn.textContent;
   const done = ok => { btn.textContent = ok ? 'Copied' : 'Press and hold to copy'; setTimeout(() => btn.textContent = label, 2500); };
@@ -226,7 +250,10 @@ function copyText(btn, text) {
   else fallback();
 }
 
-const S = { key:'', team:false, id:'', data:null, part:0, filter:'yes', q:'', pending:0, undo:null, toastTimer:null, poll:null };
+// ver goes up every time this phone changes the roster, so an older refresh that arrives late is ignored.
+// arm = {email, action} waiting for a second tap; signing = email of the person picking how they paid.
+const S = { key:'', team:false, id:'', data:null, part:0, filter:'yes', q:'', pending:0, undo:null, toastTimer:null,
+            poll:null, ver:0, loadedAt:0, fetching:false, arm:null, armTimer:null, signing:'' };
 
 // ===================== Team home: all events =====================
 function openHome() {
@@ -265,8 +292,9 @@ function failed(msg, retry) {
 // N holds what's typed so far, so adding or removing a part never loses anything.
 // ed = the event being edited (null for a new event). Parts and questions that came from the
 // saved event carry idx, so the script knows which is which.
+// In the saved data "core" is the Curated switch, and "min" is its Minimum Nexus.
 const N = { circle:'Anchor', type:'In person', parts:null, q:null, custom:null, ed:null };
-function blankPart(date) { return { name:'', date:date, time:'', price:'', pma:false, core:false }; }
+function blankPart(date) { return { name:'', date:date, time:'', price:'', pma:false, core:false, min:NEXUS_MIN }; }
 function renderNew(ed) {
   ed = ed || null;
   if (ed !== N.ed) { N.parts = N.q = N.custom = null; N.ed = ed; }
@@ -275,7 +303,8 @@ function renderNew(ed) {
   if (ed) {
     const e = ed.event;
     N.circle = e.circle; N.type = e.type;
-    if (!N.parts) N.parts = e.parts.map((p, i) => ({ idx:i, name:p.name, date:p.date, time:p.time, price:p.price, pma:p.pma, core:p.core, gone:p.gone }))
+    if (!N.parts) N.parts = e.parts.map((p, i) => ({ idx:i, name:p.name, date:p.date, time:p.time, price:p.price, pma:p.pma, core:p.core,
+        min:p.min || NEXUS_MIN, gone:p.gone }))
       .filter(p => !p.gone);
     if (!N.q) { N.q = {}; N.custom = [];
       e.questions.forEach((q, i) => { if (q.gone) return;
@@ -334,7 +363,7 @@ function renderNew(ed) {
     ev.preventDefault();
     const f = { name:$('nName').value, circle:N.circle, type:N.type, place:$('nPlace').value,
       organizer:$('nOrg').value, orgEmail:$('nOrgE').value,
-      parts:N.parts.map(p => ({ idx:p.idx, name:p.name, date:p.date, time:p.time, price:p.price, pma:p.pma, core:p.core })),
+      parts:N.parts.map(p => ({ idx:p.idx, name:p.name, date:p.date, time:p.time, price:p.price, pma:p.pma, core:p.core, min:p.core ? Number(p.min) : 0 })),
       questions:QBANK.filter(q => N.q[q[0]] && N.q[q[0]].on).map(q => ({ idx:N.q[q[0]].idx, key:q[0], core:!!N.q[q[0]].core }))
         .concat(N.custom.filter(c => c.title.trim()).map(c => ({ idx:c.idx, key:'custom', title:c.title, core:!!c.core }))) };
     store.set('ev-me', { name:f.organizer.trim(), email:f.orgEmail.trim() });
@@ -343,7 +372,7 @@ function renderNew(ed) {
     $('nGo').textContent = ed ? 'Updating the forms and roster…' : 'Making the forms and roster…';
     const done = d => {
       N.parts = N.q = N.custom = N.ed = null;              // start fresh next time
-      S.data = d; S.id = d.event.id; S.part = pickPart(d); S.filter = 'yes';
+      S.data = d; S.id = d.event.id; S.part = pickPart(d); S.filter = 'yes'; S.loadedAt = Date.now(); S.ver++;
       if (!ed) history.replaceState(null, '', '#e-' + d.event.id + '-' + S.key);
       renderEvent(!ed); startPoll();
       if (ed) showToast('Saved. The forms and roster are updated.', null);
@@ -356,6 +385,7 @@ function renderNew(ed) {
 
 function drawParts() {
   const many = N.parts.length > 1;
+  const nexusOpts = sel => { let o = ''; for (let n = NEXUS_MIN; n <= NEXUS_MAX; n++) o += '<option value="' + n + '"' + (Number(sel) === n ? ' selected' : '') + '>Nexus ' + n + '</option>'; return o; };
   $('parts').innerHTML = N.parts.map((p, i) =>
     '<div class="part" data-i="' + i + '">' +
       (many ? '<div class="ph"><b>Part ' + (i + 1) + '</b><button type="button" class="x" data-rm="' + i + '">' +
@@ -367,18 +397,21 @@ function drawParts() {
       '<div><label class="f" for="pt' + i + '">Time</label><input type="text" id="pt' + i + '" data-k="time" maxlength="60" placeholder="4–7 pm" value="' + esc(p.time) + '"></div></div>' +
       '<label class="f" for="pp' + i + '">Cost <span class="hint">(blank or "free" if none)</span></label>' +
       '<input type="text" id="pp' + i + '" data-k="price" maxlength="60" placeholder="$10, cash welcome" value="' + esc(p.price) + '">' +
-      // Pick one or neither. Core only already means PMA signed, so ticking one greys out the other.
+      // Pick one or neither. Curated already means PMA signed, so ticking one greys out the other.
       '<div class="togs">' +
         '<label class="tog' + (p.core ? ' off' : '') + '"><input type="checkbox" data-k="pma"' + (p.pma ? ' checked' : '') + (p.core ? ' disabled' : '') + '> PMA required</label>' +
-        '<label class="tog' + (p.pma ? ' off' : '') + '"><input type="checkbox" data-k="core"' + (p.core ? ' checked' : '') + (p.pma ? ' disabled' : '') + '> Core only</label>' +
+        '<label class="tog' + (p.pma ? ' off' : '') + '"><input type="checkbox" data-k="core"' + (p.core ? ' checked' : '') + (p.pma ? ' disabled' : '') + '> Curated</label>' +
       '</div>' +
-      '<div class="hint">' + (p.core ? 'Core only: goes on the Core form only. PMA is already assumed.' : p.pma ? 'PMA required: on every form, open to all who\'ve signed.' :
+      (p.core ? '<div class="minrow"><label for="pm' + i + '">Minimum Nexus</label><select id="pm' + i + '" data-k="min">' + nexusOpts(p.min || NEXUS_MIN) + '</select></div>' : '') +
+      '<div class="hint">' + (p.core ? 'Curated: goes on the Curated form only. PMA is already assumed. Anyone below Nexus ' + (p.min || NEXUS_MIN) +
+          ' who says yes is flagged.' : p.pma ? 'PMA required: on every form, open to all who\'ve signed.' :
         'Neither: open to everyone, on every form.') + '</div>' +
     '</div>').join('');
   $('addPart').style.display = N.parts.length >= MAX_PARTS ? 'none' : '';
   $('parts').querySelectorAll('[data-k]').forEach(el => {
     const p = N.parts[Number(el.closest('.part').dataset.i)], k = el.dataset.k;
-    if (el.type === 'checkbox') el.onchange = () => { p[k] = el.checked; drawParts(); };   // redraw so the other box greys out
+    if (el.type === 'checkbox') el.onchange = () => { p[k] = el.checked; if (k === 'core' && el.checked && !p.min) p.min = NEXUS_MIN; drawParts(); };   // redraw so the other box greys out
+    else if (k === 'min') el.onchange = () => { p.min = Number(el.value); drawParts(); };
     else el.oninput = () => { p[k] = el.value; drawPreview(); };
   });
   // Removing a part that's already on the forms takes two taps; a part you just added goes with one
@@ -394,15 +427,15 @@ function drawParts() {
 function formNote() {
   const core = N.parts.some(p => p.core), open = N.parts.some(p => !p.core);
   $('formNote').textContent = core && open
-    ? 'Two forms: the Congregation form with the parts open to everyone, and the Core form with every part. Both fill one roster. Guests never see the word "Core".'
-    : core ? 'Every part is Core only, so there\'s one form: the Core form.'
+    ? 'Two forms: the Congregation form with the parts open to everyone, and the Curated form with every part. Both fill one roster. Guests never see the words "Curated" or "Nexus".'
+    : core ? 'Every part is curated, so there\'s one form: the Curated form.'
     : 'One form: the Congregation form.';
 }
 
 function drawQs() {
   const core = N.parts.some(p => p.core);
   const coreBox = (on, attr) => core ? '<div class="sub"><label class="tog"><input type="checkbox" ' + attr + (on ? ' checked' : '') +
-    '> <small>Core form only</small></label></div>' : '';
+    '> <small>Curated form only</small></label></div>' : '';
   $('qs').innerHTML = QBANK.map(q => { const s = N.q[q[0]] || {};
       return '<div class="qrow"><label class="tog"><input type="checkbox" data-q="' + q[0] + '"' + (s.on ? ' checked' : '') + '> <span>' + esc(q[1]) +
         (q[2] ? '<br><small>' + esc(q[2]) + '</small>' : '') + '</span></label>' + (s.on ? coreBox(s.core, 'data-qc="' + q[0] + '"') : '') + '</div>'; }).join('') +
@@ -436,32 +469,36 @@ function drawPreview() {
     '<ol><li>First name, last name, email, phone</li>' + (many ? '' : '<li>No part questions: sending the form means yes</li>') +
     (many ? parts.map(partLi).join('') : '') + qlist.map(q => '<li>' + esc(q.t) + ' <span class="hint">(optional)</span></li>').join('') + '</ol>' +
     (many ? '' : '<div class="hint">' + esc(partInfoText(N.parts[0])) + '</div>') + '</div>';
+  const lowest = core ? Math.min.apply(null, N.parts.filter(p => p.core).map(p => Number(p.min) || NEXUS_MIN)) : 0;
   box.innerHTML = '<h2>What guests will see</h2>' +
     (open ? form('Congregation form', core ? 'Send to the wider invite list.' : 'Send to the people you\'re inviting.', N.parts.filter(p => !p.core), qs.filter(q => !q.core)) : '') +
-    (core ? form('Core form', 'Send only to the Core group.', N.parts, qs) : '');
+    (core ? form('Curated form', 'Send only to the people you\'re curating (Nexus ' + lowest + ' and up).', N.parts, qs) : '');
 }
 function partInfoText(p) { return [p.date ? dayMini(p.date) : '', p.time, p.price, p.pma ? 'PMA required' : ''].filter(Boolean).join(' · '); }
 
 // ===================== One event: check-in =====================
 function openEvent(id, key) {
-  S.id = id; S.key = key; S.filter = 'yes';
+  S.id = id; S.key = key; S.filter = 'yes'; S.arm = null; S.signing = '';
   $('app').innerHTML = '<div class="center">Opening the roster…</div>';
-  call('getRoster', [id, key], d => { S.data = d; S.team = d.team; S.part = pickPart(d); renderEvent(false); startPoll(); },
+  call('getRoster', [id, key], d => { S.data = d; S.team = d.team; S.part = pickPart(d); S.loadedAt = Date.now(); S.ver++; renderEvent(false); startPoll(); },
     msg => failed(msg, () => openEvent(id, key)));
 }
 
-// Which part to show first: the one last picked on this phone, else today's, else the first
+// Which part to show first: today's (so two phones start on the same part), else the one last picked here, else the first
 function pickPart(d) {
   const P = d.event.parts, saved = store.get('ev-part-' + d.event.id);
-  if (saved != null && saved >= 0 && saved < P.length && !P[saved].gone) return saved;
-  const today = ymd(new Date());
-  const i = P.findIndex(p => p.date === today && !p.gone);
-  return i !== -1 ? i : Math.max(0, P.findIndex(p => !p.gone));
+  const today = d.event.today || ymd(new Date());
+  const t = P.findIndex(p => p.date === today && !p.gone);
+  if (saved != null && saved >= 0 && saved < P.length && !P[saved].gone && (t === -1 || P[saved].date === today)) return saved;
+  if (t !== -1) return t;
+  return Math.max(0, P.findIndex(p => !p.gone));
 }
 const curPart = () => S.data.event.parts[S.part] || S.data.event.parts[0];
 // Parts removed with "Edit event" stay in the list (so roster columns line up) but are hidden here
 const liveParts = () => S.data.event.parts.map((p, i) => ({ p:p, i:i })).filter(x => !x.p.gone);
 const multi = () => liveParts().length > 1;
+const needPmaHere = () => { const p = curPart(); return S.data.event.legacy || p.pma || p.core; };   // Curated includes the PMA
+const flagsOf = p => p.below || p.notCore || [];
 
 function renderEvent(justMade) {
   const d = S.data, e = d.event;
@@ -483,7 +520,7 @@ function renderEvent(justMade) {
       '<div class="link"><code>' + esc(url) + '</code><button class="btn small' + (ghost ? ' ghost' : '') + '" type="button" data-copy="' + esc(url) + '">Copy</button></div></div>';
     h += '<details class="card"' + (justMade ? ' open' : '') + '><summary>' + (justMade ? 'Your event is ready. Here are its links' : 'Links for this event') + '</summary>' +
       (L.rsvp && hasOpen ? linkRow('Congregation form', hasCore ? 'The parts open to everyone. Send this to the wider invite list.' : 'Send this to the people you\'re inviting.', L.rsvp) : '') +
-      (L.coreRsvp && hasCore ? linkRow('Core form', 'Every part, including Core only. Send this only to the Core group.', L.coreRsvp) : '') +
+      (L.coreRsvp && hasCore ? linkRow('Curated form', 'Every part, including the curated ones. Send this only to the people you\'re curating.', L.coreRsvp) : '') +
       linkRow('Door link', 'For a volunteer checking people in. It opens only this event.', L.door, true) +
       '<div class="row"><a href="' + esc(L.sheet) + '" target="_blank" rel="noopener">Open the roster sheet</a>' +
         (e.legacy && L.form ? ' &nbsp;·&nbsp; <a href="' + esc(L.form) + '" target="_blank" rel="noopener">Edit the form</a>' : '') +
@@ -493,11 +530,12 @@ function renderEvent(justMade) {
   }
   // Team only, once the event has started: the after-event report and follow-up checklist
   if (d.team && (e.isPast || e.isToday)) h += '<div class="card"><button class="btn ghost wide" type="button" id="repBtn">📋 Follow-up report</button>' +
-    '<div class="hint" id="repMsg" style="margin-top:8px">Who came to each part, who didn\'t, PMA and payments, and the follow-up checklist. It also goes to the circles by email the morning after.</div></div>';
+    '<div class="hint" id="repMsg" style="margin-top:8px">Who came to each part, who didn\'t, Nexus, PMA and payments, and the follow-up checklist. It also goes to the circles by email the morning after.</div></div>';
   h += '<div class="sticky">' +
     (multi() ? '<div class="now"><label for="partSel">Now checking in</label><select id="partSel">' +
       liveParts().map(x => '<option value="' + x.i + '"' + (x.i === S.part ? ' selected' : '') + '>' + esc(x.p.name) + '</option>').join('') +
-      '</select></div><div class="partinfo" id="partInfo"></div>' : '') +
+      '</select><div class="partinfo" id="partInfo"></div></div><div id="notToday"></div>' : '') +
+    '<div class="fresh"><span id="fresh" aria-live="polite"></span><button class="btn small ghost" type="button" id="refreshBtn">↻ Refresh</button></div>' +
     '<div id="stats"></div><input type="search" id="q" placeholder="Search names" autocomplete="off" value="' + esc(S.q) + '">' +
     '<div class="chips" id="chips"></div></div><div id="list"></div>' +
     '<button class="btn ghost wide" type="button" id="walkBtn" style="margin-top:6px">+ Add someone at the door</button><div id="walk"></div>';
@@ -507,8 +545,10 @@ function renderEvent(justMade) {
   $('q').oninput = () => { S.q = $('q').value; drawList(); };
   if ($('partSel')) $('partSel').onchange = () => {
     S.part = Number($('partSel').value); store.set('ev-part-' + e.id, S.part);
+    S.arm = null; S.signing = '';
     $('walk').innerHTML = ''; $('walkBtn').style.display = ''; drawList();
   };
+  $('refreshBtn').onclick = () => refresh(true);
   $('walkBtn').onclick = renderWalkIn;
   const rb = $('repBtn');
   if (rb) rb.onclick = () => {
@@ -524,7 +564,7 @@ function renderEvent(justMade) {
       $('repMsg').innerHTML = '<span class="err">' + esc(msg) + '</span>';
     });
   };
-  drawList();
+  drawList(); drawFresh();
 }
 
 // This person's answer for the part being checked in
@@ -535,15 +575,23 @@ function counts() {
   const all = S.data.people, yes = all.filter(isYes), part = curPart();
   return { yes:yes.length, here:all.filter(p => pp(p).here).length, paid:all.filter(p => pp(p).paid).length,
            nopma:yes.filter(p => !p.pma).length, isnew:all.filter(p => p.isNew).length,
-           no:all.filter(p => pp(p).ans === 'No').length, flag:all.filter(p => p.notCore.length).length,
+           no:all.filter(p => pp(p).ans === 'No').length, flag:all.filter(p => flagsOf(p).length).length,
            showPaid:S.data.event.legacy || priced(part.price) };
 }
 
 function drawList() {
+  if (!$('list')) return;
   const c = counts(), part = curPart(), legacy = S.data.event.legacy;
-  if ($('partInfo')) $('partInfo').textContent = [dayMini(part.date), part.time, part.price, part.pma ? 'PMA required' : '', part.core ? 'Core only' : '']
+  if ($('partInfo')) $('partInfo').textContent = [dayMini(part.date), part.time, part.price, part.pma ? 'PMA required' : '', curatedText(part)]
     .filter(Boolean).join(' · ');
-  const roseOn = c.nopma && (legacy || part.pma || part.core);
+  // Warn when this phone is on a part that isn't today's (the other phone may be on today's)
+  if ($('notToday')) {
+    const today = S.data.event.today || ymd(new Date());
+    const todays = liveParts().filter(x => x.p.date === today);
+    $('notToday').innerHTML = todays.length && part.date !== today
+      ? '<div class="notToday">Heads up: this isn\'t today\'s part. Today is ' + esc(todays.map(x => x.p.name).join(' and ')) + '.</div>' : '';
+  }
+  const roseOn = c.nopma && needPmaHere();
   $('stats').innerHTML = '<div class="stats">' +
     '<div class="stat"><b>' + c.yes + '</b><span>' + (legacy ? 'on roster' : 'coming') + '</span></div>' +
     '<div class="stat"><b>' + c.here + '</b><span>here</span></div>' +
@@ -552,7 +600,7 @@ function drawList() {
   const F = [['yes', legacy ? 'Everyone' : 'Coming'], ['notyet', 'Not here yet'], ['nopma', 'No PMA']];
   if (c.showPaid) F.push(['unpaid', 'Not paid']);
   if (!legacy) F.push(['no', 'Said no'], ['all', 'Whole roster']);
-  if (c.flag) F.push(['flag', 'Not Core']);
+  if (c.flag) F.push(['flag', 'Below Nexus']);
   if (c.isnew) F.push(['isnew', 'New']);
   if (!F.some(f => f[0] === S.filter)) S.filter = 'yes';
   $('chips').innerHTML = F.map(f => '<button type="button" class="chip" data-f="' + f[0] + '" aria-pressed="' + (S.filter === f[0]) + '">' + f[1] + '</button>').join('');
@@ -561,7 +609,7 @@ function drawList() {
   const q = S.q.trim().toLowerCase();
   const keep = {
     yes:isYes, all:() => true, notyet:p => isYes(p) && !pp(p).here, nopma:p => isYes(p) && !p.pma,
-    unpaid:p => isYes(p) && !pp(p).paid, no:p => pp(p).ans === 'No' && !pp(p).here, flag:p => p.notCore.length, isnew:p => p.isNew
+    unpaid:p => isYes(p) && !pp(p).paid, no:p => pp(p).ans === 'No' && !pp(p).here, flag:p => flagsOf(p).length, isnew:p => p.isNew
   }[S.filter] || isYes;
   const list = S.data.people
     .filter(p => !q || (p.first + ' ' + p.last + ' ' + p.email).toLowerCase().indexOf(q) !== -1)
@@ -572,22 +620,23 @@ function drawList() {
   if (!list.length) { $('list').innerHTML = '<div class="hint" style="padding:8px 4px">Nobody matches. ' + (q ? 'Try "Whole roster", or add them at the door below.' : '') + '</div>'; return; }
   $('list').innerHTML = list.map(card).join('');
   $('list').querySelectorAll('[data-a]').forEach(el => {
-    const ev = el.tagName === 'SELECT' ? 'onchange' : 'onclick';
-    el[ev] = () => tap(el.closest('.p').dataset.email, el.dataset.a, el);
+    el.onclick = () => tap(el.closest('.p').dataset.email, el.dataset.a, el);
   });
 }
 
+const armed = (p, action) => !!S.arm && S.arm.email === p.email && S.arm.action === action;
+
 function card(p) {
   const e = S.data.event, part = curPart(), x = pp(p), legacy = e.legacy;
-  const needPma = legacy || part.pma || part.core;   // Core only includes the PMA
+  const needPma = needPmaHere();
   const tags = [];
   if (!legacy && multi()) tags.push(x.ans === 'Yes' ? '<span class="tag yes">Said yes</span>' : x.ans === 'No' ? '<span class="tag no">Said no</span>'
     : x.ans === 'Walk-in' ? '<span class="tag new">Walk-in</span>' : '<span class="tag">No answer for this part</span>');
-  tags.push(p.pma ? '<span class="tag yes">PMA signed' + (p.pmaDate ? ' ' + esc(dayShort(p.pmaDate)) : '') + '</span>'
+  tags.push(p.pma ? '<span class="tag yes">PMA signed' + (p.pmaDate ? ' ' + esc(dayShort(p.pmaDate)) : '') + (p.pmaPay ? ' · ' + esc(p.pmaPay) : '') + '</span>'
                   : '<span class="tag' + (needPma ? ' no' : '') + '">No PMA</span>');
   tags.push(p.community ? '<span class="tag yes">In community</span>' : '<span class="tag">Not in community</span>');
-  if (p.nexus) tags.push('<span class="tag">' + esc(p.nexus) + '</span>');
-  if (p.notCore.length) tags.push('<span class="tag warn">Not Core: said yes to ' + esc(p.notCore.join(', ')) + '</span>');
+  tags.push(p.nexus ? '<span class="tag">' + esc(p.nexus) + '</span>' : '<span class="tag">No Nexus</span>');
+  if (flagsOf(p).length) tags.push('<span class="tag warn">Below the Nexus for ' + esc(flagsOf(p).join(', ')) + '</span>');
   if (p.isNew) tags.push('<span class="tag new">New: check who this is</span>');
   if (!p.onList) tags.push('<span class="tag new">Not on master list</span>');
   // Every part at a glance: ✓ yes, ✗ no, – no answer
@@ -598,31 +647,58 @@ function card(p) {
   }).join(' · ') + '</div>' : '';
   const answers = p.answers.length ? '<div class="ans">' + p.answers.map(a => '<b>' + esc(/bringing a guest|coming with/i.test(a.t) ? 'Guest' : a.t.replace(/\?.*$/, '')) + ':</b> ' + esc(a.v)).join('<br>') + '</div>' : '';
   const showPaid = legacy || priced(part.price);
+  // Check in only checks in. Once they're here, a tap asks "Tap again: not here" before un-checking.
+  const ck = !x.here ? '<button type="button" class="ck" data-a="checkin">Check in</button>'
+    : armed(p, 'notHere') ? '<button type="button" class="ck arm" data-a="notHere">Tap again: not here</button>'
+    : '<button type="button" class="ck on" data-a="notHere">✓ Here ' + esc(x.here) + '</button>';
+  const paidBtn = !showPaid ? '' : !x.paid ? '<button type="button" data-a="paid">Paid' + (part.price && !legacy ? ' ' + esc(part.price) : '') + '</button>'
+    : armed(p, 'unpaid') ? '<button type="button" class="arm" data-a="unpaid">Tap again: not paid</button>'
+    : '<button type="button" class="on" data-a="unpaid">✓ ' + esc(x.paid) + '</button>';
+  // PMA: one button that asks how they paid. Once the payment is recorded it's just shown, not a choice.
+  let pma = '';
+  if (S.signing === p.email) {
+    pma = '<div class="ask"><b>' + (p.pma ? 'How did they pay for the PMA?' : 'Signing the PMA today. How did they pay?') + '</b><div class="opts">' +
+      PMA_PAY.map(v => '<button type="button" data-a="pay" data-v="' + esc(v) + '">' + esc(v) + '</button>').join('') +
+      '<button type="button" class="cancel" data-a="cancelSign">Cancel</button></div></div>';
+  } else if (!p.pma) pma = '<button type="button" class="pma" data-a="sign">Sign PMA today</button>';
+  else if (!p.pmaPay) pma = '<button type="button" data-a="sign">Record PMA payment</button>';
   return '<div class="p' + (!p.pma && needPma ? ' nopma' : '') + '" data-email="' + esc(p.email) + '">' +
     '<div class="top"><div class="who"><div class="nm">' + esc(p.first + ' ' + p.last) + '</div>' +
-      '<div class="meta">' + esc(p.email) + (p.phone ? ' · ' + esc(p.phone) : '') + (p.rsvp ? ' · ' + esc(p.rsvp) : '') + '</div></div>' +
-      '<button type="button" class="ck' + (x.here ? ' on' : '') + '" data-a="checkin">' + (x.here ? '✓ Here ' + esc(x.here) : 'Check in') + '</button></div>' +
+      '<div class="meta">' + esc(p.email) + (p.phone ? ' · ' + esc(p.phone) : '') + (p.rsvp ? ' · ' + esc(p.rsvp) : '') + '</div></div>' + ck + '</div>' +
     '<div class="tags">' + tags.join('') + '</div>' + glance + answers +
-    '<div class="acts">' +
-      (showPaid ? '<button type="button" data-a="paid" class="' + (x.paid ? 'on' : '') + '">' + (x.paid ? '✓ ' + esc(x.paid) : 'Paid' + (part.price && !legacy ? ' ' + esc(part.price) : '')) + '</button>' : '') +
-      (p.pma ? '' : '<button type="button" class="pma" data-a="pma">Signed PMA today</button>') +
-      '<select data-a="pmaPay" aria-label="PMA payment"><option value="">' + (p.pmaPay ? 'Clear PMA payment' : 'PMA payment…') + '</option>' +
-        PMA_PAY.map(v => '<option' + (p.pmaPay === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
-    '</div></div>';
+    (paidBtn || pma ? '<div class="acts">' + paidBtn + pma + '</div>' : '') + '</div>';
+}
+
+// "Tap again…" waits a few seconds for the second tap, then goes back to normal
+function arm(email, action) {
+  clearTimeout(S.armTimer);
+  S.arm = { email:email, action:action };
+  S.armTimer = setTimeout(() => { S.arm = null; drawList(); }, ARM_MS);
+  drawList();
 }
 
 function tap(email, action, el) {
   const p = S.data.people.filter(x => x.email === email)[0]; if (!p) return;
-  const name = p.first || p.email, x = pp(p), where = multi() ? ' (' + curPart().name + ')' : '';
-  let value = null, msg = '';
-  if (action === 'checkin') { value = !x.here; msg = value ? name + ' is checked in' + where + '.' : name + ' is no longer checked in' + where + '.'; }
-  if (action === 'paid') { value = !x.paid; msg = value ? name + ' is marked paid' + where + '.' : name + ' is marked not paid' + where + '.'; }
-  if (action === 'pma') { msg = name + ' signed the PMA today.'; }
-  if (action === 'pmaPay') { value = el.value; msg = value ? name + '\'s PMA payment: ' + value + '.' : name + '\'s PMA payment cleared.'; }
+  const name = p.first || p.email, where = multi() ? ' (' + curPart().name + ')' : '';
+  // Steps that only change this phone's screen
+  if (action === 'sign') { S.signing = email; S.arm = null; drawList(); return; }
+  if (action === 'cancelSign') { S.signing = ''; drawList(); return; }
+  if ((action === 'notHere' || action === 'unpaid') && !armed(p, action)) { arm(email, action); return; }
+  clearTimeout(S.armTimer); S.arm = null;
+  let send = action, value = null, msg = '', same = '';
+  if (action === 'checkin') { msg = name + ' is checked in' + where + '.'; same = name + ' was already checked in' + where + '. Nothing changed.'; }
+  if (action === 'notHere') { msg = name + ' is no longer checked in' + where + '.'; same = name + ' wasn\'t checked in' + where + '.'; }
+  if (action === 'paid') { value = true; msg = name + ' is marked paid' + where + '.'; same = name + ' was already marked paid' + where + '.'; }
+  if (action === 'unpaid') { send = 'paid'; value = false; msg = name + ' is marked not paid' + where + '.'; same = name + ' wasn\'t marked paid' + where + '.'; }
+  if (action === 'pay') {
+    value = el.dataset.v; send = p.pma ? 'pmaPay' : 'pma'; S.signing = '';
+    msg = p.pma ? name + '\'s PMA payment: ' + value + '.' : name + ' signed the PMA today (' + value + ').';
+    same = name + '\'s PMA was already recorded. Nothing changed.';
+  }
   const box = el.closest('.p'); box.classList.add('busy'); S.pending++;
-  call('act', [S.id, S.key, email, action, value, S.part], r => {
-    S.pending--; S.data.people = r.people; drawList();
-    showToast(msg, { email:email, prev:r.prev, name:name });
+  call('act', [S.id, S.key, email, send, value, S.part], r => {
+    S.pending--; S.ver++; S.data.people = r.people; S.loadedAt = Date.now(); drawList(); drawFresh();
+    showToast(r.same ? same : msg, r.prev ? { email:email, prev:r.prev, name:name } : null);
   }, err => { S.pending--; box.classList.remove('busy'); showToast(err, null); drawList(); });
 }
 
@@ -634,13 +710,14 @@ function showToast(msg, undo) {
   $('toast').classList.add('show');
   S.toastTimer = setTimeout(() => { $('toast').classList.remove('show'); S.undo = null; }, undo ? UNDO_MS : 4000);
 }
+// Undo puts back only what this phone's last tap changed
 $('undoBtn').onclick = () => {
   const u = S.undo; if (!u) return;
   clearTimeout(S.toastTimer); S.undo = null;
   $('toastMsg').textContent = 'Undoing…'; $('undoBtn').style.display = 'none';
   S.pending++;
   call('act', [S.id, S.key, u.email, 'restore', u.prev, u.prev && u.prev.part], r => {
-    S.pending--; S.data.people = r.people; drawList(); showToast('Undone for ' + u.name + '.', null);
+    S.pending--; S.ver++; S.data.people = r.people; S.loadedAt = Date.now(); drawList(); drawFresh(); showToast('Undone for ' + u.name + '.', null);
   }, err => { S.pending--; showToast(err, null); });
 };
 
@@ -664,23 +741,48 @@ function renderWalkIn() {
     const f = { first:$('wF').value, last:$('wL').value, email:$('wE').value, phone:$('wP').value };
     $('wGo').disabled = true; $('wGo').classList.add('working'); $('wErr').textContent = ''; S.pending++;
     call('addWalkIn', [S.id, S.key, f, S.part], people => {
-      S.pending--; S.data.people = people; $('walk').innerHTML = ''; $('walkBtn').style.display = '';
-      drawList(); showToast((f.first || 'They') + ' is added and checked in.', null);
+      S.pending--; S.ver++; S.data.people = people; S.loadedAt = Date.now(); $('walk').innerHTML = ''; $('walkBtn').style.display = '';
+      drawList(); drawFresh(); showToast((f.first || 'They') + ' is added and checked in.', null);
     }, msg => { S.pending--; $('wGo').disabled = false; $('wGo').classList.remove('working'); $('wErr').textContent = msg; });
   };
 }
 
 // ---------- Keep two door phones in step ----------
+// "Updated 12 seconds ago" under the part, so everyone can see the list is fresh
+function drawFresh() {
+  const el = $('fresh'); if (!el || !S.loadedAt) return;
+  const s = Math.round((Date.now() - S.loadedAt) / 1000);
+  el.textContent = S.fetching ? 'Updating…' : 'Updated ' + (s < 5 ? 'just now' : s < 60 ? s + ' seconds ago' : Math.floor(s / 60) + ' min ago');
+  el.className = s > 60 && !S.fetching ? 'stale' : '';
+}
+// Gets the latest roster. A refresh that started before this phone's last tap is thrown away, so it
+// can't bring back old information. byHand = the Refresh button (shows a spinner and any error).
+function refresh(byHand) {
+  if (!S.id || S.fetching) return;
+  const ver = S.ver, id = S.id, btn = $('refreshBtn');
+  S.fetching = true; drawFresh();
+  if (byHand && btn) { btn.classList.add('working'); btn.textContent = 'Refreshing'; }
+  const done = () => { S.fetching = false; if (btn && btn.isConnected) { btn.classList.remove('working'); btn.textContent = '↻ Refresh'; } drawFresh(); };
+  call('getRoster', [id, S.key], d => {
+    done();
+    if (S.id !== id || ver !== S.ver || S.pending) return;     // the screen moved on, or this phone just tapped
+    S.data.people = d.people; S.data.event.today = d.event.today; S.loadedAt = Date.now();
+    if (!$('wForm')) drawList(); drawFresh();
+  }, msg => { done(); if (byHand) showToast(msg, null); });
+}
 function startPoll() {
   stopPoll();
   S.poll = setInterval(() => {
-    if (document.hidden || S.pending || S.undo || !S.id) return;
-    const a = document.activeElement;
-    if (a && (a.tagName === 'INPUT' && a.id !== 'q' || a.tagName === 'SELECT')) return;
-    call('getRoster', [S.id, S.key], d => { if (S.pending || S.undo) return; S.data.people = d.people; drawList(); }, () => {});
-  }, 30000);
+    drawFresh();
+    if (document.hidden || S.pending || !S.id) return;
+    if (Date.now() - S.loadedAt < POLL_MS - 500) return;
+    refresh(false);
+  }, 1000);
 }
 function stopPoll() { if (S.poll) clearInterval(S.poll); S.poll = null; }
+// Waking the phone or coming back to this tab: update right away
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.poll) refresh(false); });
+window.addEventListener('pageshow', e => { if (e.persisted && S.poll) refresh(false); });
 
 // ===================== Start =====================
 // The part after # says what to show: t-<team key> = all events; e-<event>-<key> = one roster.
