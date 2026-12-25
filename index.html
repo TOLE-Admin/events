@@ -22,7 +22,8 @@
 <meta name="theme-color" content="#0a53a8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600&display=swap" rel="stylesheet">
-<!-- Events page v3.3 (Dec 24, 2026). Needs the Events script v3.3.
+<!-- Events page v3.4 (Dec 25, 2026). Needs the Events script v3.4.
+     v3.4: Start and End time pickers for each part (they feed the calendar links in the RSVP confirmation).
      v3.3: "Curated" with a Minimum Nexus (replaces "Core only"); safe check-in with two phones
      (Check in never un-checks; "Not here" and "not paid" take a second tap; Undo reverses only that tap);
      one "Sign PMA today" button that asks how they paid; PMA payment locks once recorded;
@@ -46,7 +47,7 @@
   label.f { display:block; font-size:14px; font-weight:600; margin:12px 0 4px; }
   label.f:first-child { margin-top:0; }
   .hint { font-size:13px; color:var(--quiet); }
-  input[type=text], input[type=email], input[type=tel], input[type=date], input[type=search], select {
+  input[type=text], input[type=email], input[type=tel], input[type=date], input[type=time], input[type=search], select {
     width:100%; font-size:16px; padding:10px 12px; border:1px solid #c9ced6; border-radius:10px; background:#fff; min-height:44px; }
   .two { display:flex; gap:10px; } .two > div { flex:1; min-width:0; }
   .btn { border:0; border-radius:12px; padding:12px 16px; font-size:16px; font-weight:600; min-height:44px;
@@ -294,7 +295,14 @@ function failed(msg, retry) {
 // saved event carry idx, so the script knows which is which.
 // In the saved data "core" is the Curated switch, and "min" is its Minimum Nexus.
 const N = { circle:'Anchor', type:'In person', parts:null, q:null, custom:null, ed:null };
-function blankPart(date) { return { name:'', date:date, time:'', price:'', pma:false, core:false, min:NEXUS_MIN }; }
+function blankPart(date) { return { name:'', date:date, time:'', start:'', end:'', price:'', pma:false, core:false, min:NEXUS_MIN }; }
+// "16:00" + "19:00" -> "4–7 pm" (the same words the script puts on the form)
+function timeRange(a, b) {
+  const part = t => { const h = Number(t.slice(0, 2)), m = t.slice(3, 5); return { n:(h % 12 || 12) + (m !== '00' ? ':' + m : ''), ap:h < 12 ? 'am' : 'pm' }; };
+  if (!a) return ''; const x = part(a); if (!b) return x.n + ' ' + x.ap; const y = part(b);
+  return x.ap === y.ap ? x.n + '–' + y.n + ' ' + y.ap : x.n + ' ' + x.ap + '–' + y.n + ' ' + y.ap;
+}
+const timeOf = p => p.start ? timeRange(p.start, p.end) : (p.time || '');
 function renderNew(ed) {
   ed = ed || null;
   if (ed !== N.ed) { N.parts = N.q = N.custom = null; N.ed = ed; }
@@ -303,7 +311,7 @@ function renderNew(ed) {
   if (ed) {
     const e = ed.event;
     N.circle = e.circle; N.type = e.type;
-    if (!N.parts) N.parts = e.parts.map((p, i) => ({ idx:i, name:p.name, date:p.date, time:p.time, price:p.price, pma:p.pma, core:p.core,
+    if (!N.parts) N.parts = e.parts.map((p, i) => ({ idx:i, name:p.name, date:p.date, time:p.time, start:p.start || '', end:p.end || '', price:p.price, pma:p.pma, core:p.core,
         min:p.min || NEXUS_MIN, gone:p.gone }))
       .filter(p => !p.gone);
     if (!N.q) { N.q = {}; N.custom = [];
@@ -363,7 +371,7 @@ function renderNew(ed) {
     ev.preventDefault();
     const f = { name:$('nName').value, circle:N.circle, type:N.type, place:$('nPlace').value,
       organizer:$('nOrg').value, orgEmail:$('nOrgE').value,
-      parts:N.parts.map(p => ({ idx:p.idx, name:p.name, date:p.date, time:p.time, price:p.price, pma:p.pma, core:p.core, min:p.core ? Number(p.min) : 0 })),
+      parts:N.parts.map(p => ({ idx:p.idx, name:p.name, date:p.date, time:p.time, start:p.start, end:p.end, price:p.price, pma:p.pma, core:p.core, min:p.core ? Number(p.min) : 0 })),
       questions:QBANK.filter(q => N.q[q[0]] && N.q[q[0]].on).map(q => ({ idx:N.q[q[0]].idx, key:q[0], core:!!N.q[q[0]].core }))
         .concat(N.custom.filter(c => c.title.trim()).map(c => ({ idx:c.idx, key:'custom', title:c.title, core:!!c.core }))) };
     store.set('ev-me', { name:f.organizer.trim(), email:f.orgEmail.trim() });
@@ -393,8 +401,11 @@ function drawParts() {
         (p.arm ? '<div class="hint">It comes off the forms and the door. Answers already given stay on the roster sheet.</div>' : '') : '') +
       '<label class="f" for="pn' + i + '">' + (many ? 'Name' : 'Name <span class="hint">(optional: leave blank for a simple event)</span>') + '</label>' +
       '<input type="text" id="pn' + i + '" data-k="name" maxlength="60" placeholder="' + (many ? 'Open House' : 'Same as the event') + '" value="' + esc(p.name) + '">' +
-      '<div class="two"><div><label class="f" for="pd' + i + '">Date</label><input type="date" id="pd' + i + '" data-k="date" value="' + esc(p.date) + '"></div>' +
-      '<div><label class="f" for="pt' + i + '">Time</label><input type="text" id="pt' + i + '" data-k="time" maxlength="60" placeholder="4–7 pm" value="' + esc(p.time) + '"></div></div>' +
+      '<label class="f" for="pd' + i + '">Date</label><input type="date" id="pd' + i + '" data-k="date" value="' + esc(p.date) + '">' +
+      // Start and End pickers: guests see "4–7 pm", and the RSVP confirmation's calendar links use the exact times
+      '<div class="two"><div><label class="f" for="ps' + i + '">Start</label><input type="time" id="ps' + i + '" data-k="start" step="900" value="' + esc(p.start) + '"></div>' +
+      '<div><label class="f" for="pe' + i + '">End</label><input type="time" id="pe' + i + '" data-k="end" step="900" value="' + esc(p.end) + '"></div></div>' +
+      (!p.start && p.time ? '<div class="hint">Was: "' + esc(p.time) + '". Pick a start and end so calendar links work.</div>' : '') +
       '<label class="f" for="pp' + i + '">Cost <span class="hint">(blank or "free" if none)</span></label>' +
       '<input type="text" id="pp' + i + '" data-k="price" maxlength="60" placeholder="$10, cash welcome" value="' + esc(p.price) + '">' +
       // Pick one or neither. Curated already means PMA signed, so ticking one greys out the other.
@@ -462,7 +473,7 @@ function drawPreview() {
   const core = N.parts.some(p => p.core), open = N.parts.some(p => !p.core), many = N.parts.length > 1;
   const qs = QBANK.filter(q => N.q[q[0]] && N.q[q[0]].on).map(q => ({ t:QTITLE[q[0]], core:core && !!N.q[q[0]].core }))
     .concat(N.custom.filter(c => c.title.trim()).map(c => ({ t:c.title.trim(), core:core && !!c.core })));
-  const partLi = p => '<li><b>' + esc(p.name || name) + '</b> <span class="hint">' + esc([p.date ? dayMini(p.date) : '', p.time, p.price,
+  const partLi = p => '<li><b>' + esc(p.name || name) + '</b> <span class="hint">' + esc([p.date ? dayMini(p.date) : '', timeOf(p), p.price,
     p.pma ? 'PMA required' : ''].filter(Boolean).join(' · ')) + '</span>' + (many ? ' <span class="hint">· Yes / No</span>' : '') + '</li>';
   const form = (label, who, parts, qlist) => '<div class="pv"><div class="pvh">' + label + '</div><div class="hint">' + who + '</div>' +
     '<div class="pvt">' + esc(name) + ' · RSVP</div>' +
@@ -474,7 +485,7 @@ function drawPreview() {
     (open ? form('Congregation form', core ? 'Send to the wider invite list.' : 'Send to the people you\'re inviting.', N.parts.filter(p => !p.core), qs.filter(q => !q.core)) : '') +
     (core ? form('Curated form', 'Send only to the people you\'re curating (Nexus ' + lowest + ' and up).', N.parts, qs) : '');
 }
-function partInfoText(p) { return [p.date ? dayMini(p.date) : '', p.time, p.price, p.pma ? 'PMA required' : ''].filter(Boolean).join(' · '); }
+function partInfoText(p) { return [p.date ? dayMini(p.date) : '', timeOf(p), p.price, p.pma ? 'PMA required' : ''].filter(Boolean).join(' · '); }
 
 // ===================== One event: check-in =====================
 function openEvent(id, key) {
